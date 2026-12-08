@@ -513,6 +513,86 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
 
   function prazoArte(p) { return p.pagoEm ? maisDiasUteis(p.pagoEm, PRAZO_ARTE_DIAS) : null; }
 
+  // ---------- Texto para o Claude montar a arte das etiquetas (skill artes-etiquetas-papel-e-magia) ----------
+  const KITS_ETIQ = {
+    P: "50 etiquetas: 32 lápis 3x2 cm, 12 livro 6x4 cm, 6 redondas 5 cm",
+    M: "120 etiquetas: 64 lápis 3x2 cm, 28 objetos 3x2 cm, 16 livro 6x4 cm, 12 caderno 4x2,5 cm",
+    G: "194 etiquetas: 128 lápis 3x2 cm, 32 objetos 3x2 cm, 16 livro 6x4 cm, 18 caderno 4x2,5 cm",
+    termo: "50 etiquetas termocolantes 4x1 cm (só o primeiro nome)",
+  };
+  // Descobre linha e kit da etiqueta pelo produto do catálogo ou, sem produto, pelo texto do item
+  function etiquetaDoItem(i) {
+    const id = i.produto || "";
+    let m = id.match(/^(glossy|vinil)-([pmg])$/);
+    if (m) return [{ linha: m[1] === "vinil" ? "Vinil" : "Glossy", kit: m[2].toUpperCase() }];
+    if (id === "kit-completo") return [{ linha: "Vinil", kit: "G", doKit: true }];
+    if (id === "termo") return [{ linha: "Termocolante", kit: "termo" }];
+    if (id) return [];
+    const d = norm(i.desc);
+    if (/termo/.test(d)) return [{ linha: "Termocolante", kit: "termo" }];
+    m = d.match(/(glossy|vinil).*kit\s*([pmg])\b/) || d.match(/kit\s*([pmg])\b.*(glossy|vinil)/);
+    if (m) { const [l, k] = /glossy|vinil/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]]; return [{ linha: l === "vinil" ? "Vinil" : "Glossy", kit: k.toUpperCase(), revisar: true }]; }
+    if (/etiqueta/.test(d)) return [{ linha: "", kit: "", revisar: true }];
+    return [];
+  }
+  const ARTE_OUTROS = ["squeeze", "squeeze-bico", "agenda", "agenda-1dia", "tag", "tag-pvc", "chaveiro", "tabuada", "alfabeto", "kit-higiene", "toalha", "kit-completo"];
+  function textoArte(p) {
+    const ks = criancasDe(p), itens = p.itens || [], ent = entregaDe(p);
+    const num = p.numero ? String(p.numero).padStart(2, "0") : "sem número";
+    const falta = [];
+    const L = [`# Arte das etiquetas · Pedido nº ${num} · Papel & Magia`, ``,
+      `Claude, use a skill artes-etiquetas-papel-e-magia e monte a prévia das etiquetas deste pedido para aprovação do cliente.`, ``,
+      `## Pedido`,
+      `- Número: ${num}${p.protocolo ? ` (protocolo do formulário ${p.protocolo})` : ""}`,
+      `- Responsável: ${p.responsavel || "não informado"}`,
+      `- Pedido feito por: ${origemNome(p) || "não informado"}${p.origem === "marketplace" && p.marketplace?.pedido ? " · pedido " + p.marketplace.pedido : ""}`,
+      `- Data do pedido: ${p.criadoEm ? new Date(p.criadoEm).toLocaleDateString("pt-BR") : "não informada"}`,
+      `- Etapa no app: ${ST[p.status]?.nome || p.status || ""}${prazoArte(p) ? ` · arte até ${fmtDate(prazoArte(p))}` : ""}`,
+      `- Entrega: ${ENT[ent.tipo]?.nome || ""}`];
+    const jsons = [];
+    ks.forEach((k, n) => {
+      const nomes = String(k.nome || "").trim().split(/\s+/).filter(Boolean);
+      const quem = k.nome || `Criança ${n + 1}`;
+      const meus = itens.filter(i => (ks.length === 1 ? true : (i.crianca || 0) === n));
+      const etiqs = [], outros = [];
+      meus.forEach(i => {
+        const es = etiquetaDoItem(i);
+        es.forEach(e => etiqs.push({ ...e, qtd: Number(i.qtd) || 1, desc: i.desc }));
+        if (!es.length || i.produto === "kit-completo") { if (ARTE_OUTROS.includes(i.produto) || !i.produto) outros.push(i); }
+      });
+      L.push(``, ks.length > 1 ? `## Criança ${n + 1}: ${quem}` : `## Criança: ${quem}`);
+      L.push(`- Primeiro nome (grande): ${nomes[0] || "FALTANDO"}`);
+      L.push(`- Sobrenomes (2ª linha): ${nomes.slice(1).join(" ") || "nenhum informado"}`);
+      L.push(`- Tema: ${k.tema || "FALTANDO"}`);
+      if (k.escola) L.push(`- Escola: ${k.escola} (não vai na etiqueta)`);
+      if (k.serie) L.push(`- Série/turma informada: ${k.serie} (só vai na etiqueta se o cliente pediu)`);
+      if (!nomes.length) falta.push(`Nome da ${quem.toLowerCase()}.`);
+      if (!k.tema) falta.push(`Tema de ${quem}.`);
+      if (etiqs.length) {
+        L.push(`- Etiquetas:`);
+        etiqs.forEach(e => {
+          L.push(`  - ${e.qtd > 1 ? e.qtd + "x " : ""}${e.linha || "Linha?"} ${e.kit === "termo" ? "" : "Kit " + (e.kit || "?")}${e.doKit ? " (dentro do Kit Volta às Aulas Completo)" : ""}${KITS_ETIQ[e.kit] ? " (" + KITS_ETIQ[e.kit] + ")" : ""}${e.revisar ? `. Lido do texto "${e.desc}", confira` : ""}`.replace(/(\S) +/g, "$1 "));
+          if (!e.linha || !e.kit) falta.push(`Linha (Vinil ou Glossy) e kit (P, M ou G) da etiqueta "${e.desc}" de ${quem}.`);
+          if (e.kit && e.kit !== "termo" && e.linha) jsons.push({ numero: num, cliente: [p.responsavel, origemNome(p)].filter(Boolean).join(" · "), linha: e.linha, kit: e.kit, nome: nomes[0] || "", sobrenome: nomes.slice(1).join(" "), linha3: "", linhas_corte: false, tema: { nome: k.tema || "", inverter: true } });
+        });
+      } else L.push(`- Etiquetas: nenhum kit de etiqueta para esta criança`);
+      if (outros.length) L.push(`- Outros itens personalizados no mesmo tema (só para referência): ${outros.map(i => `${i.qtd}x ${i.produto === "kit-completo" ? "Kit Completo (agenda 2 dias, squeeze, tag PVC, kit higiene)" : i.desc}`).join("; ")}`);
+    });
+    if (!jsons.length && !L.some(l => /Termocolante/.test(l))) falta.push("O pedido não tem kit de etiqueta (Glossy, Vinil ou termocolante).");
+    if (p.obs) L.push(``, `## Observações`, p.obs);
+    if (p.textoOriginal) L.push(``, `## Mensagem original do cliente`, "```", String(p.textoOriginal).slice(0, 3000), "```");
+    L.push(``, `## Imagens de referência`, `O app não guarda imagens. Se o cliente mandou foto, personagem ou escudo (WhatsApp, Instagram), anexe a imagem junto com este texto. Personagens de marca vêm do banco de imagens da loja.`);
+    if (jsons.length) L.push(``, `## pedido.json (base, falta escolher cores, fonte e padrão do tema)`, "```json", ...jsons.map(j => JSON.stringify(j)), "```");
+    L.push(``, `## Dados que faltam`, ...(falta.length ? [...new Set(falta)].map(f => `- ${f}`) : ["- Nada. Pedido completo para montar a arte."]));
+    return { texto: L.join("\n"), falta: [...new Set(falta)] };
+  }
+  function baixarTexto(nome, txt) {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([txt], { type: "text/markdown;charset=utf-8" }));
+    a.download = nome; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+
   function msgCliente(p) {
     const t = totais(p), ent = entregaDe(p);
     const ks = criancasDe(p);
@@ -810,6 +890,11 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
     b += `<section class="sec"><h3>${ks.length > 1 ? "Crianças" : "Personalização"}</h3>`;
     ks.forEach(k => { b += `<dl class="kv"><dt>Nome</dt><dd class="kname">${esc(k.nome || "—")}</dd><dt>Tema</dt><dd>${esc(k.tema || "A definir")}</dd>${k.escola || k.serie ? `<dt>Escola</dt><dd>${esc(k.escola || "—")}${k.serie ? " · " + esc(k.serie) : ""}</dd>` : ""}</dl>`; });
     b += `</section>`;
+    const arte = textoArte(p);
+    b += `<section class="sec"><h3>Arte das etiquetas</h3><span class="hint">Copie e cole no chat do Claude para ele montar a arte para aprovação. Se o cliente mandou imagem de referência, anexe junto.</span>
+      ${arte.falta.length ? `<div class="hint due" style="margin-top:6px">Falta no pedido: ${esc(arte.falta.join(" "))}</div>` : ""}
+      <details style="margin-top:6px"><summary class="hint">Ver o texto</summary><div class="msg" id="msg-arte" style="overflow-wrap:anywhere;max-height:320px;overflow:auto">${esc(arte.texto)}</div></details>
+      <div class="btns"><button class="btn primary" id="copiar-arte">Copiar para o Claude</button><button class="btn" id="baixar-arte">Baixar arquivo .md</button></div></section>`;
     b += `<section class="sec"><h3>Cliente e entrega</h3><dl class="kv">
       <dt>Responsável</dt><dd>${esc(p.responsavel || "—")}</dd>
       <dt>WhatsApp</dt><dd class="num">${esc(fmtPhone(p.telefone) || "—")}</dd>
@@ -863,6 +948,15 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
     document.getElementById("copiar").onclick = () => {
       const sel = () => { const r = document.createRange(); r.selectNodeContents(document.getElementById("msg")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Texto selecionado. Use Copiar do seu aparelho."); };
       try { navigator.clipboard.writeText(msg).then(() => toast("Mensagem copiada"), sel); } catch (e) { sel(); }
+    };
+    document.getElementById("copiar-arte").onclick = () => {
+      const sel = () => { const d = layer.querySelector("details"); if (d) d.open = true; const r = document.createRange(); r.selectNodeContents(document.getElementById("msg-arte")); const s = getSelection(); s.removeAllRanges(); s.addRange(r); toast("Texto selecionado. Use Copiar do seu aparelho."); };
+      try { navigator.clipboard.writeText(arte.texto).then(() => toast("Copiado. Cole no chat do Claude."), sel); } catch (e) { sel(); }
+    };
+    document.getElementById("baixar-arte").onclick = () => {
+      const k0 = criancasDe(p)[0] || {};
+      const nome = `Pedido ${String(p.numero || "").padStart(2, "0")} ${(k0.nome || p.responsavel || "").trim()} arte`.replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim();
+      baixarTexto(nome + ".md", arte.texto);
     };
     const cc = document.getElementById("copiar-correios");
     if (cc) cc.onclick = () => {
