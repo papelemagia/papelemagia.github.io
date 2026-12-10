@@ -518,7 +518,7 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
     P: "50 etiquetas: 32 lápis 3x2 cm, 12 livro 6x4 cm, 6 redondas 5 cm",
     M: "120 etiquetas: 64 lápis 3x2 cm, 28 objetos 3x2 cm, 16 livro 6x4 cm, 12 caderno 4x2,5 cm",
     G: "194 etiquetas: 128 lápis 3x2 cm, 32 objetos 3x2 cm, 16 livro 6x4 cm, 18 caderno 4x2,5 cm",
-    termo: "50 etiquetas termocolantes 4x1 cm (só o primeiro nome)",
+    termo: "50 etiquetas termocolantes 4x1 cm (nome e sobrenome, sem a série)",
   };
   // Descobre linha e kit da etiqueta pelo produto do catálogo ou, sem produto, pelo texto do item
   function etiquetaDoItem(i) {
@@ -565,15 +565,17 @@ if ("serviceWorker" in navigator) window.addEventListener("load", () => navigato
       L.push(`- Sobrenomes (2ª linha): ${nomes.slice(1).join(" ") || "nenhum informado"}`);
       L.push(`- Tema: ${k.tema || "FALTANDO"}`);
       if (k.escola) L.push(`- Escola: ${k.escola} (não vai na etiqueta)`);
-      if (k.serie) L.push(`- Série/turma informada: ${k.serie} (só vai na etiqueta se o cliente pediu)`);
+      L.push(`- Série/ano (3ª linha pequena em todas as etiquetas, menos na termocolante): ${k.serie || "FALTANDO"}`);
       if (!nomes.length) falta.push(`Nome da ${quem.toLowerCase()}.`);
       if (!k.tema) falta.push(`Tema de ${quem}.`);
       if (etiqs.length) {
         L.push(`- Etiquetas:`);
         etiqs.forEach(e => {
           L.push(`  - ${e.qtd > 1 ? e.qtd + "x " : ""}${e.linha || "Linha?"} ${e.kit === "termo" ? "" : "Kit " + (e.kit || "?")}${e.doKit ? " (dentro do Kit Volta às Aulas Completo)" : ""}${KITS_ETIQ[e.kit] ? " (" + KITS_ETIQ[e.kit] + ")" : ""}${e.revisar ? `. Lido do texto "${e.desc}", confira` : ""}`.replace(/(\S) +/g, "$1 "));
+          if (!k.serie && !falta.includes(`Série/ano de ${quem} (vai nas etiquetas).`)) falta.push(`Série/ano de ${quem} (vai nas etiquetas).`);
+          if (e.kit === "termo" && nomes.length < 2) falta.push(`Sobrenome de ${quem} (a termocolante leva nome e sobrenome).`);
           if (!e.linha || !e.kit) falta.push(`Linha (Vinil ou Glossy) e kit (P, M ou G) da etiqueta "${e.desc}" de ${quem}.`);
-          if (e.kit && e.kit !== "termo" && e.linha) jsons.push({ numero: num, cliente: [p.responsavel, origemNome(p)].filter(Boolean).join(" · "), linha: e.linha, kit: e.kit, nome: nomes[0] || "", sobrenome: nomes.slice(1).join(" "), linha3: "", linhas_corte: false, tema: { nome: k.tema || "", inverter: true } });
+          if (e.kit && e.kit !== "termo" && e.linha) jsons.push({ numero: num, cliente: [p.responsavel, origemNome(p)].filter(Boolean).join(" · "), linha: e.linha, kit: e.kit, nome: nomes[0] || "", sobrenome: nomes.slice(1).join(" "), linha3: k.serie || "", linhas_corte: false, tema: { nome: k.tema || "", inverter: true } });
         });
       } else L.push(`- Etiquetas: nenhum kit de etiqueta para esta criança`);
       if (outros.length) L.push(`- Outros itens personalizados no mesmo tema (só para referência): ${outros.map(i => `${i.qtd}x ${i.produto === "kit-completo" ? "Kit Completo (agenda 2 dias, squeeze, tag PVC, kit higiene)" : i.desc}`).join("; ")}`);
