@@ -336,10 +336,10 @@ footer{text-align:center;color:var(--muted);font-size:13px;margin-top:28px}
       return `<div class="kid" data-kid="${n}">
         <div class="kid-h"><h3>${multi ? `Criança ${n + 1}` : "Criança"}${k.nome && !k.aberta ? ": " + esc(k.nome) : ""}</h3>${multi ? `<button type="button" class="btn link" data-rm="${n}">Remover</button>` : ""}</div>
         <div class="grid2">
-          <label class="f">Nome para personalizar<input type="text" data-f="nome" value="${esc(k.nome)}" maxlength="60" placeholder="Como vai na etiqueta"></label>
+          <label class="f">Nome e sobrenome<input type="text" data-f="nome" value="${esc(k.nome)}" maxlength="60" placeholder="Ex.: Maria Clara Souza"></label>
           <label class="f">Tema<input type="text" data-f="tema" value="${esc(k.tema)}" maxlength="80" placeholder="Ex.: Stitch, Dinossauros"></label>
           <label class="f">Escola <span class="opt">(opcional)</span><input type="text" data-f="escola" value="${esc(k.escola)}" maxlength="80"></label>
-          <label class="f">Série ou ano <span class="opt">(opcional)</span><input type="text" data-f="serie" value="${esc(k.serie)}" maxlength="30" placeholder="Ex.: 3º ano"></label>
+          <label class="f">Série ou ano em 2027 <span class="opt">(vai nas etiquetas)</span><input type="text" data-f="serie" value="${esc(k.serie)}" maxlength="30" placeholder="Ex.: 3º ano"></label>
         </div>
         ${k.aberta ? htmlProdutos(k, n) : ""}
         <button type="button" class="btn small mostrar" data-abrir="${n}">${k.aberta ? "Esconder produtos" : `Ver produtos${qtd ? ` (${qtd} ${qtd === 1 ? "escolhido" : "escolhidos"})` : ""}`}</button>
@@ -442,6 +442,9 @@ footer{text-align:center;color:var(--muted);font-size:13px;margin-top:28px}
       const k = st.criancas[n], el = document.querySelector(`[data-kid="${n}"]`);
       const quem = st.criancas.length > 1 ? ` da criança ${n + 1}` : " da criança";
       if (!k.nome.trim()) return erro(`Preencha o nome${quem}.`, el.querySelector('[data-f="nome"]'));
+      const ids = Object.keys(k.itens), etiq = ids.some(id => /^(glossy|vinil)-|^termo$|^kit-completo$/.test(id));
+      if (etiq && !k.serie.trim()) return erro(`Preencha a série ou ano${quem} em 2027. Ela vai impressa nas etiquetas.`, el.querySelector('[data-f="serie"]'));
+      if (ids.includes("termo") && k.nome.trim().split(/\s+/).length < 2) return erro(`Preencha o nome e o sobrenome${quem}. A etiqueta termocolante vai na roupa e leva o sobrenome.`, el.querySelector('[data-f="nome"]'));
       if (!Object.keys(k.itens).length) { if (!k.aberta) { k.aberta = true; desenharKids(); } return erro(`Escolha pelo menos um produto para ${k.nome.trim()}.`, document.querySelector(`[data-kid="${n}"] .grupo`)); }
       for (const id of Object.keys(k.itens)) if (PRODUTOS[id].cor && !k.cores[id]) {
         if (!k.aberta) { k.aberta = true; desenharKids(); }
